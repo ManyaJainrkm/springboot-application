@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spring-boot-project
+  labels:
+    app: spring-boot-project
+spec:
+  # One replica, because the default H2 database lives inside the pod.
+  # Set DB_URL to a PostgreSQL database before scaling out.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: spring-boot-project
+  template:
+    metadata:
+      labels:
+        app: spring-boot-project
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: "8080"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: app
+          image: spring-boot-project:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }
+            limits: { memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: spring-boot-project
+spec:
+  selector:
+    app: spring-boot-project
+  ports:
+    - port: 80
+      targetPort: 8080
