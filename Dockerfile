@@ -1,25 +1,16 @@
-# Stage 1: Build with Maven
-FROM maven:3.9.9-openjdk-17 AS builder
-
+# Stage 1: build the jar
+FROM maven:3.9-eclipse-temurin-17 AS builder
 WORKDIR /app
-
-# Copy the pom.xml and download dependencies
 COPY pom.xml .
-RUN mvn dependency:go-offline
+RUN mvn -B -q dependency:go-offline
+COPY src ./src
+RUN mvn -B -q package -DskipTests
 
-# Copy the source code and package the application
-COPY src /app/src
-RUN mvn clean package -DskipTests
-
-# Stage 2: Create the final image
-FROM openjdk:17-jdk-slim
-
+# Stage 2: run it on a JRE, as an unprivileged user
+FROM eclipse-temurin:17-jre
+RUN useradd --system --uid 10001 app
 WORKDIR /app
-
-COPY --from=builder /app/target/*.jar app.jar
-
-# Expose port for Spring Boot
+COPY --from=builder /app/target/app.jar app.jar
+USER 10001
 EXPOSE 8080
-
-# Run the application
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
